@@ -1,0 +1,14 @@
+# The checkout may hold a real archive of private transcripts. Keep every
+# path the exporter writes out of the source distribution, explicitly.
+prune sessions
+prune index
+prune extracts
+prune timeline
+prune docs/demo
+exclude index.html manifest.json manifest.json.tmp manifest.v*.bak.json
+exclude project_aliases.json project_aliases.json.tmp .lastword.lock
+exclude replicate_prompt.md
+
+include LICENSE README.md
+recursive-include tests *.py
+recursive-include tools *.py

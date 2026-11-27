@@ -7,6 +7,13 @@ from .models import Session, turn_kind
 from .theme import THEME_TOGGLE_BUTTON, THEME_TOGGLE_JS, head
 from .util import fmt_duration, html_escape, truncate
 
+# Version of the per-session pages (conversation.html and conversation.md).
+# Bump it whenever a change to this module, render_markdown, markdown_lite or
+# theme alters their output: each archived session records the version it was
+# rendered with, and older pages are re-rendered on the next run, including
+# sessions whose transcripts have long since been pruned.
+RENDER_VERSION = 1
+
 TEXT_LIMIT = 8000
 THINKING_LIMIT = 3000
 RESULT_LIMIT = 3000

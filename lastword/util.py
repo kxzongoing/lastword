@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 from datetime import datetime, timezone
 from typing import Optional
@@ -15,6 +16,39 @@ def sha256_file(path: str, chunk_size: int = 1 << 20) -> str:
                 break
             h.update(chunk)
     return h.hexdigest()
+
+
+def fsync_dir(path: str) -> None:
+    """Make a rename inside `path` durable. Best effort: not every platform
+    (Windows) lets a directory be opened for this."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def atomic_write_bytes(path: str, data: bytes) -> None:
+    """Write `path` so that a crash leaves either the old file or the new one,
+    never a torn mix: write a sibling temp file, flush it to disk, rename."""
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    fsync_dir(directory)
+
+
+def atomic_write_text(path: str, text: str) -> None:
+    atomic_write_bytes(path, text.encode("utf-8"))
 
 
 def parse_ts(ts: Optional[str]) -> Optional[datetime]:

@@ -49,6 +49,35 @@ def _normalize_blocks(content) -> list[dict]:
     return blocks
 
 
+def read_jsonl_records(path: str) -> tuple[list[dict], list[str]]:
+    """Records of a `.jsonl` transcript, plus a warning per unparseable line.
+
+    A line Claude Code is still writing can be cut off mid-record; it is
+    reported and skipped here, and picked up whole on the next run.
+    """
+    records: list[dict] = []
+    warnings: list[str] = []
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        for lineno, line in enumerate(f, start=1):
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                records.append(json.loads(line))
+            except json.JSONDecodeError as exc:
+                warnings.append(f"line {lineno}: invalid JSON ({exc})")
+    return records, warnings
+
+
+def read_legacy_records(path: str) -> list[dict]:
+    """Records of a `raw.json` written by lastword before 0.1.0: one JSON array."""
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
+        records = json.load(f)
+    if not isinstance(records, list):
+        raise ValueError(f"{path}: expected a JSON array of records")
+    return records
+
+
 def parse_session_file(sf: SessionFile) -> Session:
     session = Session(
         session_id=sf.session_id,
@@ -63,49 +92,40 @@ def parse_session_file(sf: SessionFile) -> Session:
     except OSError as exc:
         session.parse_warnings.append(f"could not stat file: {exc}")
 
-    records: list[dict] = []
-    with open(sf.path, "r", encoding="utf-8", errors="replace") as f:
-        for lineno, line in enumerate(f, start=1):
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                records.append(json.loads(line))
-            except json.JSONDecodeError as exc:
-                session.parse_warnings.append(f"line {lineno}: invalid JSON ({exc})")
-
+    records, warnings = read_jsonl_records(sf.path)
+    session.parse_warnings.extend(warnings)
     return _build_session(session, records)
 
 
 def parse_archived_session(
     project_dir: str,
     session_id: str,
-    raw_path: str,
+    archive_path: str,
     manifest_entry: dict | None = None,
 ) -> Session:
-    """Rebuild a Session from a previously exported `raw.json`.
+    """Rebuild a Session from its archived transcript.
 
-    Claude Code prunes `~/.claude/projects/*.jsonl` after `cleanupPeriodDays`,
-    so a session we archived months ago may no longer have a live source. The
-    `raw.json` we wrote at export time holds the same records the `.jsonl`
-    did, which is enough to regenerate every aggregate document. Source
-    metadata (sha256/size/mtime) is carried over from the manifest so the
-    incremental check in the caller still sees an unchanged session.
+    `archive_path` is the byte-exact `source.jsonl` copy, or a `raw.json` from
+    an archive written before 0.1.0. Claude Code prunes its own transcripts
+    after `cleanupPeriodDays`, so the archived copy is often the only one
+    left. Source metadata (sha256/size/mtime/path) comes from the manifest
+    entry, so the session renders exactly as it did from its live source.
     """
     entry = manifest_entry or {}
     session = Session(
         session_id=session_id,
         project_dir=project_dir,
-        file_path=entry.get("source_path") or raw_path,
+        file_path=entry.get("source_path") or archive_path,
         source_sha256=entry.get("sha256", ""),
         source_size=entry.get("size", 0),
         source_mtime=entry.get("mtime", 0.0),
     )
 
-    with open(raw_path, "r", encoding="utf-8", errors="replace") as f:
-        records = json.load(f)
-    if not isinstance(records, list):
-        raise ValueError(f"{raw_path}: expected a JSON array of records")
+    if archive_path.endswith(".jsonl"):
+        records, warnings = read_jsonl_records(archive_path)
+        session.parse_warnings.extend(warnings)
+    else:
+        records = read_legacy_records(archive_path)
 
     return _build_session(session, records)
 
@@ -113,7 +133,7 @@ def parse_archived_session(
 def _build_session(session: Session, records: list[dict]) -> Session:
     """Reconstruct turns and tool calls from raw records.
 
-    Shared by the live-`.jsonl` and archived-`raw.json` entry points so both
+    Shared by the live and archived entry points so both
     produce byte-identical renderings of the same conversation.
     """
     session.raw_records = records

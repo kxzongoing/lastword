@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lastword"
+dynamic = ["version"]
+description = "A permanent, browsable archive of your Claude Code session transcripts, before they're deleted."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "kxzongoing" }]
+keywords = ["claude", "claude-code", "transcripts", "archive", "backup", "cli"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: System :: Archiving :: Backup",
+    "Topic :: Utilities",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/kxzongoing/lastword"
+Issues = "https://github.com/kxzongoing/lastword/issues"
+
+[project.scripts]
+lastword = "lastword.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "lastword.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["lastword", "lastword.*"]

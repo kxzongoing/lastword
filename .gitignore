@@ -13,8 +13,10 @@
 /index.html
 /manifest.json
 /manifest.json.tmp
+/manifest.v*.bak.json
 /project_aliases.json
 /project_aliases.json.tmp
+/.lastword.lock
 
 # Exports written somewhere other than the checkout default
 /out/

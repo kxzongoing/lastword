@@ -21,6 +21,7 @@ import shutil
 import time
 
 from lastword.manifest import load_manifest, manifest_key, save_manifest
+from lastword.store import LEGACY_FILENAME, transcript_path
 
 ALIASES_FILENAME = "project_aliases.json"
 # A transcript written to this recently probably belongs to a running session.
@@ -82,7 +83,8 @@ def apply_aliases(session, aliases: dict[str, str]):
 def _record_uuids(path: str) -> set[str] | None:
     """uuids of a transcript's conversation records, or None if unreadable.
 
-    Reads a live `.jsonl` transcript or an archived `raw.json` record array.
+    Reads a `.jsonl` transcript (live, or an archived source.jsonl) or a
+    legacy archived `raw.json` record array.
     """
     try:
         with open(path, "r", encoding="utf-8") as f:
@@ -95,7 +97,11 @@ def _record_uuids(path: str) -> set[str] | None:
         return None
 
 
-def _superseded(src: str, dst: str) -> bool:
+def _is_transcript(path: str | None) -> bool:
+    return bool(path) and (path.endswith(".jsonl") or os.path.basename(path) == LEGACY_FILENAME)
+
+
+def _superseded(src: str | None, dst: str | None) -> bool:
     """True if transcript `src` holds no conversation record missing from `dst`.
 
     A session that was running during a move keeps its original path, and on
@@ -103,7 +109,7 @@ def _superseded(src: str, dst: str) -> bool:
     cost) there, recreating a stub of the old file. Everything that matters
     is already in the moved copy.
     """
-    if not any(src.endswith(ext) and dst.endswith(ext) for ext in (".jsonl", "raw.json")):
+    if not (_is_transcript(src) and _is_transcript(dst)):
         return False
     src_ids, dst_ids = _record_uuids(src), _record_uuids(dst)
     return src_ids is not None and dst_ids is not None and src_ids <= dst_ids
@@ -209,7 +215,8 @@ def move_project(
     src_dir, dst_dir = os.path.join(root, old_dir), os.path.join(root, new_dir)
     sessions_dir = os.path.join(output, "sessions")
     manifest = load_manifest(output)
-    archived = sorted(k for k in manifest if k.rpartition("/")[0] == old_dir)
+    sessions = manifest["sessions"]
+    archived = sorted(k for k in sessions if k.rpartition("/")[0] == old_dir)
     has_source = not archive_only and os.path.isdir(src_dir)
 
     if not archived and not has_source:
@@ -242,9 +249,9 @@ def move_project(
         src = os.path.join(sessions_dir, old_dir, session_id)
         dst = os.path.join(sessions_dir, new_dir, session_id)
         new_key = manifest_key(new_dir, session_id)
-        if new_key not in manifest and not os.path.exists(dst):
+        if new_key not in sessions and not os.path.exists(dst):
             archive_moves.append((key, new_key, src, dst))
-        elif _superseded(os.path.join(src, "raw.json"), os.path.join(dst, "raw.json")):
+        elif _superseded(transcript_path(src), transcript_path(dst)):
             archive_stubs.append((key, src))
         else:
             # Both copies hold records of their own: keep both. The exporter
@@ -283,13 +290,13 @@ def move_project(
                 derived = os.path.join(dst, name)
                 if os.path.isfile(derived):
                     os.remove(derived)
-        entry = dict(manifest.pop(key))
+        entry = dict(sessions.pop(key))
         source_path = entry.get("source_path") or ""
         if source_path.startswith(src_dir + os.sep):
             entry["source_path"] = dst_dir + source_path[len(src_dir):]
-        manifest[new_key] = entry
+        sessions[new_key] = entry
     for key, _ in archive_stubs:
-        del manifest[key]
+        del sessions[key]
     save_manifest(output, manifest)
     for _, src in archive_stubs:
         shutil.rmtree(src, ignore_errors=True)
@@ -303,5 +310,5 @@ def move_project(
     if has_source:
         _remove_empty_dirs(src_dir)
 
-    log("\nDone. Run `python3 -m lastword` to rebuild the archive under the new name.")
+    log("\nDone. Run `lastword` to rebuild the archive under the new name.")
     return 0

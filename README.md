@@ -28,12 +28,12 @@ That research session where you finally cracked the architecture? The debugging 
 ## ✨ The fix
 
 ```bash
-git clone https://github.com/kxzongoing/lastword.git
-cd lastword
-python3 -m lastword
+uv tool install lastword     # or: pipx install lastword
+lastword                     # archive everything Claude Code still has
+lastword open                # browse it
 ```
 
-Then open **`index.html`**. That's the whole setup — Python 3.9+, zero dependencies, zero network calls.
+That's the whole setup — Python 3.9+, zero dependencies, zero network calls. Want to try it without installing? `uvx lastword`.
 
 Every later run picks up what's new and leaves the rest alone. **Once a conversation is archived, it stays — even after Claude Code deletes the original.**
 
@@ -42,10 +42,10 @@ Every later run picks up what's new and leaves the rest alone. **Once a conversa
 Don't want to point it at your own chats yet? Build a demo archive from invented transcripts:
 
 ```bash
-python3 tools/make_demo.py --open
+lastword demo --open
 ```
 
-That writes `docs/demo/` — eight fictional sessions rendered by the **same code** that renders a real archive. Nothing in it touches `~/.claude`. It's also the right way to grab screenshots or check a UI change without exposing your own work.
+That builds eight fictional sessions in a temp folder, rendered by the **same code** that renders a real archive. Nothing in it touches `~/.claude`. It's also the right way to grab screenshots or check a UI change without exposing your own work.
 
 ---
 
@@ -58,7 +58,7 @@ That writes `docs/demo/` — eight fictional sessions rendered by the **same cod
 
 ### 📚 A browser for everything
 
-Open `index.html` for a two-pane reader: sessions grouped by **Today / Yesterday / Earlier this week**, live filtering, and full keyboard navigation — <kbd>/</kbd> to search, <kbd>↑</kbd><kbd>↓</kbd> or <kbd>j</kbd><kbd>k</kbd> to move, <kbd>Esc</kbd> to clear. Light and dark themes, remembered between visits.
+Run `lastword open` for a two-pane reader: sessions grouped by **Today / Yesterday / Earlier this week**, live filtering, and full keyboard navigation — <kbd>/</kbd> to search, <kbd>↑</kbd><kbd>↓</kbd> or <kbd>j</kbd><kbd>k</kbd> to move, <kbd>Esc</kbd> to clear. Light and dark themes, remembered between visits.
 
 ### 💬 Conversations that read like conversations
 
@@ -78,11 +78,11 @@ Tool results are nested **inside the call that produced them** — so a 500-turn
 
 ### 📦 Plain files underneath
 
-Everything is JSON and Markdown you can grep, diff, or feed to other tools:
+Everything is JSON and Markdown you can grep, diff, or feed to other tools. Paths are relative to the archive home (`lastword where`):
 
 | Path                                         | Contents                                              |
 | -------------------------------------------- | ----------------------------------------------------- |
-| `sessions/<project>/<id>/`                   | `raw.json`, `conversation.md`, `conversation.html`    |
+| `sessions/<project>/<id>/`                   | `source.jsonl`, `conversation.md`, `conversation.html` |
 | `index/session_index.{json,md}`              | One row per session — title, project, duration, links |
 | `extracts/tool_invocations.{json,md}`        | Every tool call, matched with its result              |
 | `extracts/file_modifications.{json,md}`      | Every Edit / Write / MultiEdit / NotebookEdit         |
@@ -90,7 +90,7 @@ Everything is JSON and Markdown you can grep, diff, or feed to other tools:
 | `extracts/architectural_decisions.{json,md}` | Heuristically surfaced decision points                |
 | `timeline/timeline.{json,md}`                | All of the above, merged and sorted by date           |
 
-Session UUIDs and original timestamps survive everywhere — filenames, table rows, HTML anchors.
+`source.jsonl` is a **byte-for-byte copy** of Claude Code's transcript, the archive of record; everything else is rebuilt from it. Session UUIDs and original timestamps survive everywhere — filenames, table rows, HTML anchors.
 
 > **Note** — `architectural_decisions` is a heuristic (plan proposals, `AskUserQuestion` points, decision language). Read it for signal, not as a curated list.
 
@@ -108,13 +108,15 @@ Before anything else, widen Claude Code's retention window in `~/.claude/setting
 
 This tool can only archive what still exists when it runs. A year of retention buys you margin; running it on a schedule closes the gap completely:
 
-**macOS / Linux** — `crontab -e`:
+**macOS / Linux** — `crontab -e` (cron has a minimal `PATH`, so give the full path from `which lastword`):
 
 ```cron
-0 20 * * * cd /path/to/lastword && /usr/bin/python3 -m lastword >/dev/null 2>&1
+0 20 * * * $HOME/.local/bin/lastword --quiet
 ```
 
-**Windows** — Task Scheduler → daily → `python3 -m lastword`, "Start in" set to the checkout.
+**Windows** — Task Scheduler → daily → `lastword --quiet`.
+
+`lastword` exits non-zero if any session failed to archive, so a scheduler that alerts on failure will tell you. Two runs that overlap don't collide: the second waits for the first.
 
 ---
 
@@ -125,13 +127,13 @@ If you archived sessions before and they've vanished from your index, **they are
 Just run it again:
 
 ```bash
-python3 -m lastword
+lastword
 ```
 
-The backfill pass replays every session in `manifest.json` from its archived `raw.json`:
+The backfill pass replays every session in `manifest.json` from its archived copy:
 
 ```
-Sessions found: 23 | rendered: 2 | unchanged (skipped): 21 | restored from archive: 28 | failed: 0
+Sessions found: 23 | archived: 2 | unchanged: 21 | restored from archive: 28 | pages rendered: 2 | failed: 0
 Total sessions in index: 51
 ```
 
@@ -144,33 +146,61 @@ As long as `manifest.json` and `sessions/` survive, nothing is lost.
 Claude Code files sessions under the project's folder path, so renaming the folder splits its history in two: old sessions stay under the old name, new ones start under the new one. Join them back up:
 
 ```bash
-python3 -m lastword move-project ~/code/old-name ~/code/new-name --dry-run   # preview
-python3 -m lastword move-project ~/code/old-name ~/code/new-name
-python3 -m lastword
+lastword move-project ~/code/old-name ~/code/new-name --dry-run   # preview
+lastword move-project ~/code/old-name ~/code/new-name
+lastword
 ```
 
-This moves the old sessions to the new name both in `~/.claude/projects` (so `claude --resume` finds them from the new folder) and in your archive, and from then on shows the old path as the new one in the index, search and timeline. Your transcripts are never rewritten; `raw.json` keeps the paths exactly as they were recorded.
+This moves the old sessions to the new name both in `~/.claude/projects` (so `claude --resume` finds them from the new folder) and in your archive, and from then on shows the old path as the new one in the index, search and timeline. Your transcripts are never rewritten; `source.jsonl` keeps the paths exactly as they were recorded.
 
 Close any Claude Code session still running in the old folder first. `move-project` refuses to run while one is running, and stops without changing anything if a file at the new name would be overwritten. If a session was open during the move anyway, Claude Code writes a few closing records back to the old folder when it exits; run `move-project` again and it recognises that stub and clears it away, since everything in it is already in the moved copy. Pass `--archive-only` to leave `~/.claude/projects` alone.
 
 ---
 
-## ⚙️ Options
+## 🏠 Where your archive lives
+
+By default in **`~/.lastword`**, private to your user (`700`). `lastword where` prints it; to put it elsewhere, pass `--home DIR` or set `LASTWORD_HOME`. Avoid folders that sync to the cloud (Documents or Desktop with iCloud or OneDrive): the archive holds everything you pasted into a session.
+
+**Archived into a git checkout before 0.1?** Nothing breaks: run from inside a folder that already holds an archive, lastword keeps using it. To move it to the standard place:
+
+```bash
+lastword migrate --from /path/to/lastword    # copies to ~/.lastword and checks every byte
+lastword && lastword verify
+```
+
+The old copy is left untouched until you delete it. The first run on an archive from before 0.1 upgrades it in place, keeping the original manifest as `manifest.v0.bak.json`.
+
+---
+
+## ⚙️ Commands
 
 ```
---root <dir>         Source projects dir (default: ~/.claude/projects)
---output <dir>       Export dir (default: this checkout)
---project <substr>   Only process project dirs matching a substring
---force              Re-render every session, ignoring the manifest
-
-move-project <old> <new>   Join a renamed project's sessions (see above)
+lastword [archive]           Archive new and changed sessions (the default)
+    --root DIR               Claude Code projects dir (default: ~/.claude/projects)
+    --project SUBSTR         Only process project dirs matching a substring
+    --force                  Re-render every session's pages
+    --quiet / --json         Print nothing but problems / print counts as JSON
+lastword open                Open the session browser
+lastword where               Print the archive's location
+lastword verify              Check every archived transcript against its checksum
+lastword migrate --from DIR  Copy an existing archive to the archive home
+lastword move-project OLD NEW  Join a renamed project's sessions (see above)
+lastword demo [--open]       Build a demo archive from invented sessions
 ```
+
+Every command takes `--home DIR`. Exit codes: `0` success, `1` something failed (details on stderr), `2` bad usage.
+
+**Stability:** until 1.0, the commands above and the archive layout (`sessions/`, `manifest.json`) are stable — a newer lastword always upgrades an older archive, and an older lastword refuses a newer archive rather than damage it. The JSON layouts under `extracts/`, `index/` and `timeline/` may still change.
 
 ## 🔒 How it stays safe
 
-**Incremental** — `manifest.json` records a sha256 per source file. Unchanged sessions are skipped.
+**Byte-exact** — each transcript is copied verbatim to `source.jsonl`, with its sha256 in `manifest.json`. `lastword verify` re-checks every one.
 
-**Append-only** — aggregates rebuild from the union of live sources **and** every session in the manifest, replayed from its archived `raw.json`. Claude Code's prune can't remove anything from your index.
+**Never overwritten** — Claude Code only appends to a transcript, so a new snapshot replaces the old one only if it starts with every byte of it. If a transcript is ever rewritten instead, the earlier copy is kept alongside.
+
+**Append-only** — aggregates rebuild from the union of live sources **and** every session in the manifest, replayed from its archived copy. Claude Code's prune can't remove anything from your index.
+
+**Crash-safe** — every file is written to a temp file and renamed into place, and overlapping runs take turns, so an interrupted run never leaves a half-written archive.
 
 **Local** — reads `~/.claude/projects`, writes to disk. No network, no telemetry, no dependencies. Transcript text is escaped before rendering, and `javascript:` URLs are stripped.
 
@@ -180,9 +210,7 @@ move-project <old> <new>   Join a renamed project's sessions (see above)
 
 **Your exported conversations are private. Never commit them.**
 
-The archive holds whatever you discussed with Claude: proprietary source, file paths, customer data, credentials pasted into prompts. The bundled `.gitignore` excludes every directory the exporter writes, so a fork stays code-only.
-
-If you point `--output` elsewhere, ignore that path too. Before your first push:
+The archive holds whatever you discussed with Claude: proprietary source, file paths, customer data, credentials pasted into prompts. Keep it out of any repository. If you still archive into a git checkout, its bundled `.gitignore` excludes every path the exporter writes, so a fork stays code-only. Before your first push:
 
 ```bash
 git status --porcelain     # should list source files only
@@ -194,7 +222,7 @@ To back up the archive itself, use a **private** repo or ordinary file backup �
 
 ## 🤝 Contributing
 
-Issues and PRs welcome. Please never paste real transcript content into a bug report — a redacted snippet or the structure alone is plenty.
+Issues and PRs welcome. Run the tests with `python3 -m unittest` — they build invented transcripts and never touch your own. For screenshots or UI checks, `python3 tools/make_demo.py` rebuilds `docs/demo/`. Please never paste real transcript content into a bug report — a redacted snippet or the structure alone is plenty.
 
 ## 📄 License
 

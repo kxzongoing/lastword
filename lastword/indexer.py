@@ -9,7 +9,7 @@ from .util import fmt_duration, truncate
 SEARCH_SNIPPET_LIMIT = 4000
 
 
-def session_index_entry(session: Session, rel_md: str, rel_html: str, rel_raw: str) -> dict:
+def session_index_entry(session: Session, rel_md: str, rel_html: str, rel_archive: str) -> dict:
     n_user, n_assistant = session.counts
     return {
         "session_id": session.session_id,
@@ -26,7 +26,7 @@ def session_index_entry(session: Session, rel_md: str, rel_html: str, rel_raw: s
         "last_prompt": truncate(session.last_prompt or "", 300),
         "markdown_path": rel_md,
         "html_path": rel_html,
-        "raw_json_path": rel_raw,
+        "archive_path": rel_archive,
     }
 
 
