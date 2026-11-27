@@ -139,6 +139,22 @@ As long as `manifest.json` and `sessions/` survive, nothing is lost.
 
 ---
 
+## 🚚 Renamed or moved a project?
+
+Claude Code files sessions under the project's folder path, so renaming the folder splits its history in two: old sessions stay under the old name, new ones start under the new one. Join them back up:
+
+```bash
+python3 -m lastword move-project ~/code/old-name ~/code/new-name --dry-run   # preview
+python3 -m lastword move-project ~/code/old-name ~/code/new-name
+python3 -m lastword
+```
+
+This moves the old sessions to the new name both in `~/.claude/projects` (so `claude --resume` finds them from the new folder) and in your archive, and from then on shows the old path as the new one in the index, search and timeline. Your transcripts are never rewritten; `raw.json` keeps the paths exactly as they were recorded.
+
+Close any Claude Code session still running in the old folder first. `move-project` refuses to run while one appears active, and stops without changing anything if a file at the new name would be overwritten. Pass `--archive-only` to leave `~/.claude/projects` alone.
+
+---
+
 ## ⚙️ Options
 
 ```
@@ -146,6 +162,8 @@ As long as `manifest.json` and `sessions/` survive, nothing is lost.
 --output <dir>       Export dir (default: this checkout)
 --project <substr>   Only process project dirs matching a substring
 --force              Re-render every session, ignoring the manifest
+
+move-project <old> <new>   Join a renamed project's sessions (see above)
 ```
 
 ## 🔒 How it stays safe

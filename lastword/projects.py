@@ -1,0 +1,220 @@
+"""Project renames: move a project's sessions to a new folder name.
+
+Claude Code files each session under `<root>/<encoded cwd>/`, so renaming a
+project folder splits its history: old sessions stay under the old encoded
+name, new ones start under the new one. `move_project` joins them again in
+both places that key on the encoded name — the live Claude Code projects dir
+and the archive (sessions/ + manifest.json) — and records an alias so every
+rendering shows the old path as the new one.
+
+Transcripts themselves are never rewritten: raw records keep the `cwd` they
+were recorded with, and the alias is applied only when rendering.
+"""
+
+from __future__ import annotations
+
+import filecmp
+import json
+import os
+import re
+import shutil
+import time
+
+from lastword.manifest import load_manifest, manifest_key, save_manifest
+
+ALIASES_FILENAME = "project_aliases.json"
+# A transcript written to this recently probably belongs to a running session.
+ACTIVE_WINDOW_SECONDS = 120
+_DERIVED_FILES = ("conversation.md", "conversation.html")
+
+
+def encode_project_dir(path: str) -> str:
+    """Claude Code's project dir name for a cwd: every non-alphanumeric becomes `-`."""
+    return re.sub(r"[^A-Za-z0-9]", "-", path)
+
+
+def load_aliases(output_root: str) -> dict[str, str]:
+    path = os.path.join(output_root, ALIASES_FILENAME)
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, OSError):
+        return {}
+    return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+
+def save_aliases(output_root: str, aliases: dict[str, str]) -> None:
+    path = os.path.join(output_root, ALIASES_FILENAME)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(aliases, f, indent=2, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def resolve_path(path: str | None, aliases: dict[str, str]) -> str | None:
+    """Follow aliases (transitively) for `path` or any path under it."""
+    if not path or not aliases:
+        return path
+    for _ in range(len(aliases) + 1):
+        for old, new in aliases.items():
+            if path == old or path.startswith(old + "/"):
+                path = new + path[len(old):]
+                break
+        else:
+            return path
+    return path  # alias cycle; stop rather than loop forever
+
+
+def apply_aliases(session, aliases: dict[str, str]):
+    """Show a session's recorded paths under their current project names."""
+    if not aliases:
+        return session
+    session.project_cwd = resolve_path(session.project_cwd, aliases)
+    for turn in session.turns:
+        turn.cwd = resolve_path(turn.cwd, aliases)
+    for tc in session.tool_calls:
+        tc.project_cwd = resolve_path(tc.project_cwd, aliases)
+    return session
+
+
+def _plan_source_moves(src_dir: str, dst_dir: str):
+    """Pair every file under src_dir with its destination, sorted into
+    (moves, identical, conflicts). Identical files already exist at the
+    destination byte for byte; conflicts exist there with other content."""
+    moves, identical, conflicts = [], [], []
+    for dirpath, _, filenames in os.walk(src_dir):
+        for fname in filenames:
+            src = os.path.join(dirpath, fname)
+            dst = os.path.join(dst_dir, os.path.relpath(src, src_dir))
+            if not os.path.exists(dst):
+                moves.append((src, dst))
+            elif os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False):
+                identical.append((src, dst))
+            else:
+                conflicts.append((src, dst))
+    return moves, identical, conflicts
+
+
+def _recently_written(src_dir: str) -> list[str]:
+    cutoff = time.time() - ACTIVE_WINDOW_SECONDS
+    recent = []
+    for dirpath, _, filenames in os.walk(src_dir):
+        for fname in filenames:
+            path = os.path.join(dirpath, fname)
+            if fname.endswith(".jsonl") and os.path.getmtime(path) >= cutoff:
+                recent.append(path)
+    return recent
+
+
+def _remove_empty_dirs(top: str) -> None:
+    for dirpath, _, _ in sorted(os.walk(top), key=lambda w: -len(w[0])):
+        try:
+            os.rmdir(dirpath)
+        except OSError:
+            pass  # not empty
+
+
+def move_project(
+    root: str,
+    output: str,
+    old_path: str,
+    new_path: str,
+    *,
+    archive_only: bool = False,
+    dry_run: bool = False,
+    force: bool = False,
+    log=print,
+) -> int:
+    old_path = os.path.abspath(os.path.expanduser(old_path))
+    new_path = os.path.abspath(os.path.expanduser(new_path))
+    old_dir, new_dir = encode_project_dir(old_path), encode_project_dir(new_path)
+    if old_dir == new_dir:
+        log(f"[error] {old_path} and {new_path} map to the same project dir ({old_dir}); nothing to move")
+        return 1
+
+    src_dir, dst_dir = os.path.join(root, old_dir), os.path.join(root, new_dir)
+    sessions_dir = os.path.join(output, "sessions")
+    manifest = load_manifest(output)
+    archived = sorted(k for k in manifest if k.rpartition("/")[0] == old_dir)
+    has_source = not archive_only and os.path.isdir(src_dir)
+
+    if not archived and not has_source:
+        log(f"[error] no sessions found for {old_path}")
+        log(f"        looked for {src_dir}" + ("" if archive_only else " and archived sessions under that name"))
+        return 1
+
+    # --- plan, and refuse before touching anything if the move is unsafe ---
+    moves, identical, conflicts = _plan_source_moves(src_dir, dst_dir) if has_source else ([], [], [])
+    if conflicts:
+        log("[error] these files already exist at the destination with different content:")
+        for src, dst in conflicts:
+            log(f"        {src}\n     -> {dst}")
+        log("        Resolve them by hand, then run move-project again.")
+        return 1
+    recent = _recently_written(src_dir) if has_source else []
+    if recent and not force:
+        level = "[warn]" if dry_run else "[error]"
+        log(f"{level} a Claude Code session may still be running in this project; these were written")
+        log(f"        in the last {ACTIVE_WINDOW_SECONDS // 60} minutes:")
+        for path in recent:
+            log(f"        {path}")
+        log("        Close it and try again, or pass --force.")
+        if not dry_run:
+            return 1
+
+    archive_moves, archive_kept = [], []
+    for key in archived:
+        session_id = key.rpartition("/")[2]
+        src = os.path.join(sessions_dir, old_dir, session_id)
+        dst = os.path.join(sessions_dir, new_dir, session_id)
+        new_key = manifest_key(new_dir, session_id)
+        # Already archived under the new name too: leave both copies; the
+        # exporter indexes each session id once, preferring the newest.
+        (archive_kept if new_key in manifest or os.path.exists(dst) else archive_moves).append((key, new_key, src, dst))
+
+    log(f"Project:  {old_path}\n      ->  {new_path}")
+    if has_source:
+        log(f"Claude Code files: {len(moves)} to move, {len(identical)} already present ({src_dir} -> {dst_dir})")
+    elif not archive_only:
+        log(f"Claude Code files: none ({src_dir} does not exist)")
+    log(f"Archived sessions: {len(archive_moves)} to move, {len(archive_kept)} already archived under the new name")
+    if dry_run:
+        log("\nDry run: nothing changed.")
+        return 0
+
+    # --- apply. Every intermediate state is safe to re-run or export from:
+    # the exporter dedupes by session id, so a session briefly present
+    # under both names is still indexed once. ---
+    aliases = load_aliases(output)
+    aliases.pop(new_path, None)  # moving back undoes the earlier alias
+    aliases[old_path] = new_path
+    save_aliases(output, aliases)
+
+    for key, new_key, src, dst in archive_moves:
+        if os.path.isdir(src):
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            os.rename(src, dst)
+            for name in _DERIVED_FILES:  # re-rendered on the next export, under the new name
+                derived = os.path.join(dst, name)
+                if os.path.isfile(derived):
+                    os.remove(derived)
+        entry = dict(manifest.pop(key))
+        source_path = entry.get("source_path") or ""
+        if source_path.startswith(src_dir + os.sep):
+            entry["source_path"] = dst_dir + source_path[len(src_dir):]
+        manifest[new_key] = entry
+    save_manifest(output, manifest)
+    _remove_empty_dirs(os.path.join(sessions_dir, old_dir))
+
+    for src, dst in moves:
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.move(src, dst)
+    for src, _ in identical:
+        os.remove(src)
+    if has_source:
+        _remove_empty_dirs(src_dir)
+
+    log("\nDone. Run `python3 -m lastword` to rebuild the archive under the new name.")
+    return 0

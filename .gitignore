@@ -13,6 +13,8 @@
 /index.html
 /manifest.json
 /manifest.json.tmp
+/project_aliases.json
+/project_aliases.json.tmp
 
 # Exports written somewhere other than the checkout default
 /out/

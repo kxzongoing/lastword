@@ -26,6 +26,10 @@ source. The aggregate documents (index/extracts/timeline) are rebuilt in
 full on every run from the union of live sources *and* every session still
 recorded in manifest.json, replayed from its archived `raw.json`. A session
 that has been exported once therefore stays in the index forever.
+
+Renamed or moved a project folder? Join its old and new sessions with:
+
+  python3 -m lastword move-project <old path> <new path>
 """
 
 from __future__ import annotations
@@ -50,6 +54,7 @@ from lastword.indexer import (
 )
 from lastword.manifest import load_manifest, manifest_key, save_manifest
 from lastword.parser import parse_archived_session, parse_session_file
+from lastword.projects import apply_aliases, load_aliases, move_project
 from lastword.render_html import render_session_html
 from lastword.render_markdown import render_session_markdown
 from lastword.reports import (
@@ -124,7 +129,35 @@ def backfill_keys(manifest, live_ids):
     return sorted(key for _, key in chosen.values())
 
 
+def move_project_main(argv) -> int:
+    ap = argparse.ArgumentParser(
+        prog="python3 -m lastword move-project",
+        description="Move a renamed project's sessions to its new folder name, in Claude Code's "
+        "projects dir and in the archive, and show its old path as the new one everywhere.",
+    )
+    ap.add_argument("old_path", help="The project's old folder, e.g. ~/code/old-name")
+    ap.add_argument("new_path", help="The project's new folder, e.g. ~/code/new-name")
+    ap.add_argument("--root", default=DEFAULT_ROOT, help=f"Claude projects dir (default: {DEFAULT_ROOT})")
+    ap.add_argument("--output", default=DEFAULT_OUTPUT, help="Archive dir (default: this checkout)")
+    ap.add_argument("--archive-only", action="store_true", help="Leave Claude Code's projects dir untouched")
+    ap.add_argument("--dry-run", action="store_true", help="Show what would move without changing anything")
+    ap.add_argument("--force", action="store_true", help="Move even if a session there looks like it is still running")
+    args = ap.parse_args(argv)
+    return move_project(
+        os.path.abspath(os.path.expanduser(args.root)),
+        os.path.abspath(os.path.expanduser(args.output)),
+        args.old_path,
+        args.new_path,
+        archive_only=args.archive_only,
+        dry_run=args.dry_run,
+        force=args.force,
+    )
+
+
 def main() -> int:
+    if sys.argv[1:2] == ["move-project"]:
+        return move_project_main(sys.argv[2:])
+
     ap = argparse.ArgumentParser(prog="python3 -m lastword", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=DEFAULT_ROOT, help=f"Claude projects dir (default: {DEFAULT_ROOT})")
     ap.add_argument("--output", default=DEFAULT_OUTPUT, help="Export output dir (default: this checkout)")
@@ -148,6 +181,7 @@ def main() -> int:
         return 0
 
     manifest = load_manifest(output)
+    aliases = load_aliases(output)
     sessions_dir = os.path.join(output, "sessions")
     index_dir = os.path.join(output, "index")
     extracts_dir = os.path.join(output, "extracts")
@@ -199,7 +233,7 @@ def main() -> int:
 
     for sf in session_files:
         try:
-            session = parse_session_file(sf)
+            session = apply_aliases(parse_session_file(sf), aliases)
         except Exception as exc:  # noqa: BLE001 - keep scanning other sessions
             print(f"[error] failed to parse {sf.path}: {exc}", file=sys.stderr)
             failed += 1
@@ -254,7 +288,7 @@ def main() -> int:
             continue
 
         try:
-            session = parse_archived_session(project_dir, session_id, raw_path, manifest.get(key))
+            session = apply_aliases(parse_archived_session(project_dir, session_id, raw_path, manifest.get(key)), aliases)
         except Exception as exc:  # noqa: BLE001 - keep restoring other sessions
             print(f"[error] failed to restore {raw_path}: {exc}", file=sys.stderr)
             failed += 1
