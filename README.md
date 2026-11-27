@@ -9,6 +9,7 @@
 
 <br>
 
+[![PyPI](https://img.shields.io/pypi/v/lastword-cc?label=pypi%20%C2%B7%20lastword-cc&logo=pypi&logoColor=white)](https://pypi.org/project/lastword-cc/)
 ![Python](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-2ea44f)
 ![Offline](https://img.shields.io/badge/network_calls-zero-0f766e)
