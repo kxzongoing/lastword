@@ -151,7 +151,7 @@ python3 -m lastword
 
 This moves the old sessions to the new name both in `~/.claude/projects` (so `claude --resume` finds them from the new folder) and in your archive, and from then on shows the old path as the new one in the index, search and timeline. Your transcripts are never rewritten; `raw.json` keeps the paths exactly as they were recorded.
 
-Close any Claude Code session still running in the old folder first. `move-project` refuses to run while one appears active, and stops without changing anything if a file at the new name would be overwritten. Pass `--archive-only` to leave `~/.claude/projects` alone.
+Close any Claude Code session still running in the old folder first. `move-project` refuses to run while one is running, and stops without changing anything if a file at the new name would be overwritten. If a session was open during the move anyway, Claude Code writes a few closing records back to the old folder when it exits; run `move-project` again and it recognises that stub and clears it away, since everything in it is already in the moved copy. Pass `--archive-only` to leave `~/.claude/projects` alone.
 
 ---
 

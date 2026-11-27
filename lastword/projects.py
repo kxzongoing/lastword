@@ -79,33 +79,105 @@ def apply_aliases(session, aliases: dict[str, str]):
     return session
 
 
+def _record_uuids(path: str) -> set[str] | None:
+    """uuids of a transcript's conversation records, or None if unreadable.
+
+    Reads a live `.jsonl` transcript or an archived `raw.json` record array.
+    """
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            if path.endswith(".jsonl"):
+                records = [json.loads(line) for line in f if line.strip()]
+            else:
+                records = json.load(f)
+        return {rec["uuid"] for rec in records if rec.get("uuid")}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+
+
+def _superseded(src: str, dst: str) -> bool:
+    """True if transcript `src` holds no conversation record missing from `dst`.
+
+    A session that was running during a move keeps its original path, and on
+    exit Claude Code appends a few bookkeeping records (last prompt, title,
+    cost) there, recreating a stub of the old file. Everything that matters
+    is already in the moved copy.
+    """
+    if not any(src.endswith(ext) and dst.endswith(ext) for ext in (".jsonl", "raw.json")):
+        return False
+    src_ids, dst_ids = _record_uuids(src), _record_uuids(dst)
+    return src_ids is not None and dst_ids is not None and src_ids <= dst_ids
+
+
 def _plan_source_moves(src_dir: str, dst_dir: str):
     """Pair every file under src_dir with its destination, sorted into
-    (moves, identical, conflicts). Identical files already exist at the
-    destination byte for byte; conflicts exist there with other content."""
-    moves, identical, conflicts = [], [], []
+    (moves, redundant, conflicts). Redundant files are identical to, or a
+    leftover stub of, a file already at the destination; conflicts exist
+    there with content of their own."""
+    moves, redundant, conflicts = [], [], []
     for dirpath, _, filenames in os.walk(src_dir):
         for fname in filenames:
             src = os.path.join(dirpath, fname)
             dst = os.path.join(dst_dir, os.path.relpath(src, src_dir))
             if not os.path.exists(dst):
                 moves.append((src, dst))
-            elif os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False):
-                identical.append((src, dst))
+            elif os.path.isfile(dst) and (filecmp.cmp(src, dst, shallow=False) or _superseded(src, dst)):
+                redundant.append((src, dst))
             else:
                 conflicts.append((src, dst))
-    return moves, identical, conflicts
+    return moves, redundant, conflicts
 
 
-def _recently_written(src_dir: str) -> list[str]:
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # exists, owned by someone else
+    except (OSError, ValueError):
+        return False
+    return True
+
+
+def _running_sessions(root: str) -> set[str]:
+    """Session ids Claude Code reports as running, best effort.
+
+    Claude Code registers each live process in `<claude home>/sessions/<pid>.json`
+    (`pid`, `sessionId`, `cwd`). The format is internal and may change, so
+    anything unexpected is ignored rather than trusted.
+    """
+    registry = os.path.join(os.path.dirname(root), "sessions")
+    running = set()
+    try:
+        names = os.listdir(registry)
+    except OSError:
+        return running
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(registry, name), "r", encoding="utf-8") as f:
+                entry = json.load(f)
+            if _pid_alive(int(entry["pid"])) and entry.get("sessionId"):
+                running.add(str(entry["sessionId"]))
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return running
+
+
+def _active_sessions(root: str, src_dir: str) -> list[str]:
+    """Transcripts under src_dir that look like a session still in use: owned
+    by a running Claude Code process, or written to in the last few minutes."""
+    running = _running_sessions(root)
     cutoff = time.time() - ACTIVE_WINDOW_SECONDS
-    recent = []
+    active = []
     for dirpath, _, filenames in os.walk(src_dir):
         for fname in filenames:
             path = os.path.join(dirpath, fname)
-            if fname.endswith(".jsonl") and os.path.getmtime(path) >= cutoff:
-                recent.append(path)
-    return recent
+            if fname.endswith(".jsonl") and (fname[: -len(".jsonl")] in running or os.path.getmtime(path) >= cutoff):
+                active.append(path)
+    return active
 
 
 def _remove_empty_dirs(top: str) -> None:
@@ -146,40 +218,51 @@ def move_project(
         return 1
 
     # --- plan, and refuse before touching anything if the move is unsafe ---
-    moves, identical, conflicts = _plan_source_moves(src_dir, dst_dir) if has_source else ([], [], [])
+    moves, redundant, conflicts = _plan_source_moves(src_dir, dst_dir) if has_source else ([], [], [])
     if conflicts:
         log("[error] these files already exist at the destination with different content:")
         for src, dst in conflicts:
             log(f"        {src}\n     -> {dst}")
         log("        Resolve them by hand, then run move-project again.")
         return 1
-    recent = _recently_written(src_dir) if has_source else []
-    if recent and not force:
+    active = _active_sessions(root, src_dir) if has_source else []
+    if active and not force:
         level = "[warn]" if dry_run else "[error]"
-        log(f"{level} a Claude Code session may still be running in this project; these were written")
-        log(f"        in the last {ACTIVE_WINDOW_SECONDS // 60} minutes:")
-        for path in recent:
+        log(f"{level} a Claude Code session still looks active in this project (running, or written to")
+        log(f"        in the last {ACTIVE_WINDOW_SECONDS // 60} minutes):")
+        for path in active:
             log(f"        {path}")
         log("        Close it and try again, or pass --force.")
         if not dry_run:
             return 1
 
-    archive_moves, archive_kept = [], []
+    archive_moves, archive_stubs, archive_kept = [], [], []
     for key in archived:
         session_id = key.rpartition("/")[2]
         src = os.path.join(sessions_dir, old_dir, session_id)
         dst = os.path.join(sessions_dir, new_dir, session_id)
         new_key = manifest_key(new_dir, session_id)
-        # Already archived under the new name too: leave both copies; the
-        # exporter indexes each session id once, preferring the newest.
-        (archive_kept if new_key in manifest or os.path.exists(dst) else archive_moves).append((key, new_key, src, dst))
+        if new_key not in manifest and not os.path.exists(dst):
+            archive_moves.append((key, new_key, src, dst))
+        elif _superseded(os.path.join(src, "raw.json"), os.path.join(dst, "raw.json")):
+            archive_stubs.append((key, src))
+        else:
+            # Both copies hold records of their own: keep both. The exporter
+            # indexes each session id once, from the most complete copy.
+            archive_kept.append(key)
 
     log(f"Project:  {old_path}\n      ->  {new_path}")
     if has_source:
-        log(f"Claude Code files: {len(moves)} to move, {len(identical)} already present ({src_dir} -> {dst_dir})")
+        log(f"Claude Code files: {len(moves)} to move, {len(redundant)} already present ({src_dir} -> {dst_dir})")
+        for src, dst in redundant:
+            if not filecmp.cmp(src, dst, shallow=False):
+                log(f"        leftover stub, its conversation is already at the new name: {os.path.basename(src)}")
     elif not archive_only:
         log(f"Claude Code files: none ({src_dir} does not exist)")
-    log(f"Archived sessions: {len(archive_moves)} to move, {len(archive_kept)} already archived under the new name")
+    log(
+        f"Archived sessions: {len(archive_moves)} to move, {len(archive_stubs)} leftover stubs to remove, "
+        f"{len(archive_kept)} kept under both names"
+    )
     if dry_run:
         log("\nDry run: nothing changed.")
         return 0
@@ -205,13 +288,17 @@ def move_project(
         if source_path.startswith(src_dir + os.sep):
             entry["source_path"] = dst_dir + source_path[len(src_dir):]
         manifest[new_key] = entry
+    for key, _ in archive_stubs:
+        del manifest[key]
     save_manifest(output, manifest)
+    for _, src in archive_stubs:
+        shutil.rmtree(src, ignore_errors=True)
     _remove_empty_dirs(os.path.join(sessions_dir, old_dir))
 
     for src, dst in moves:
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.move(src, dst)
-    for src, _ in identical:
+    for src, _ in redundant:
         os.remove(src)
     if has_source:
         _remove_empty_dirs(src_dir)

@@ -90,22 +90,24 @@ def dedupe_session_files(session_files):
 
     Session ids are globally unique, so the same id under two project dirs
     means the transcript was copied or moved (e.g. after renaming a project
-    folder). The most recently modified copy wins; the rest are returned so
-    the caller can report them.
+    folder). Transcripts are append-only, so the largest copy is the most
+    complete; newest breaks ties. Recency alone is wrong: a session running
+    during a move leaves a small, newer stub at its old path when it exits.
+    The rest are returned so the caller can report them.
     """
     best = {}
     duplicates = []
     for sf in session_files:
         try:
-            mtime = os.path.getmtime(sf.path)
+            rank = (os.path.getsize(sf.path), os.path.getmtime(sf.path))
         except OSError:
-            mtime = 0.0
+            rank = (0, 0.0)
         current = best.get(sf.session_id)
         if current is None:
-            best[sf.session_id] = (mtime, sf)
-        elif mtime > current[0]:
+            best[sf.session_id] = (rank, sf)
+        elif rank > current[0]:
             duplicates.append(current[1])
-            best[sf.session_id] = (mtime, sf)
+            best[sf.session_id] = (rank, sf)
         else:
             duplicates.append(sf)
     kept = [sf for sf in session_files if best[sf.session_id][1] is sf]
@@ -116,16 +118,17 @@ def backfill_keys(manifest, live_ids):
     """Manifest keys to restore from the archive: one per session id not seen live.
 
     A session archived under two project dirs (it moved) is restored once,
-    from the most recent export.
+    from the most complete copy: largest source, then most recent export.
     """
     chosen = {}
     for key in sorted(manifest):
         session_id = key.rpartition("/")[2]
         if session_id in live_ids:
             continue
-        exported = manifest[key].get("exported_at") or ""
-        if session_id not in chosen or exported > chosen[session_id][0]:
-            chosen[session_id] = (exported, key)
+        entry = manifest[key]
+        rank = (entry.get("size") or 0, entry.get("exported_at") or "")
+        if session_id not in chosen or rank > chosen[session_id][0]:
+            chosen[session_id] = (rank, key)
     return sorted(key for _, key in chosen.values())
 
 
@@ -174,7 +177,7 @@ def main() -> int:
         session_files = [sf for sf in session_files if args.project in sf.project_dir]
     session_files, duplicates = dedupe_session_files(session_files)
     for dup in duplicates:
-        print(f"[warn] {dup.path}: session also exists in a newer file; skipping this copy", file=sys.stderr)
+        print(f"[warn] {dup.path}: session also exists in a more complete file; skipping this copy", file=sys.stderr)
 
     if not session_files:
         print(f"No session .jsonl files found under {root}")
