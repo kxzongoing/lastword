@@ -80,6 +80,50 @@ def write_text(path: str, text: str) -> None:
         f.write(text)
 
 
+def dedupe_session_files(session_files):
+    """Keep one source file per session id.
+
+    Session ids are globally unique, so the same id under two project dirs
+    means the transcript was copied or moved (e.g. after renaming a project
+    folder). The most recently modified copy wins; the rest are returned so
+    the caller can report them.
+    """
+    best = {}
+    duplicates = []
+    for sf in session_files:
+        try:
+            mtime = os.path.getmtime(sf.path)
+        except OSError:
+            mtime = 0.0
+        current = best.get(sf.session_id)
+        if current is None:
+            best[sf.session_id] = (mtime, sf)
+        elif mtime > current[0]:
+            duplicates.append(current[1])
+            best[sf.session_id] = (mtime, sf)
+        else:
+            duplicates.append(sf)
+    kept = [sf for sf in session_files if best[sf.session_id][1] is sf]
+    return kept, duplicates
+
+
+def backfill_keys(manifest, live_ids):
+    """Manifest keys to restore from the archive: one per session id not seen live.
+
+    A session archived under two project dirs (it moved) is restored once,
+    from the most recent export.
+    """
+    chosen = {}
+    for key in sorted(manifest):
+        session_id = key.rpartition("/")[2]
+        if session_id in live_ids:
+            continue
+        exported = manifest[key].get("exported_at") or ""
+        if session_id not in chosen or exported > chosen[session_id][0]:
+            chosen[session_id] = (exported, key)
+    return sorted(key for _, key in chosen.values())
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(prog="python3 -m lastword", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=DEFAULT_ROOT, help=f"Claude projects dir (default: {DEFAULT_ROOT})")
@@ -95,6 +139,9 @@ def main() -> int:
     session_files = scan_session_files(root)
     if args.project:
         session_files = [sf for sf in session_files if args.project in sf.project_dir]
+    session_files, duplicates = dedupe_session_files(session_files)
+    for dup in duplicates:
+        print(f"[warn] {dup.path}: session also exists in a newer file; skipping this copy", file=sys.stderr)
 
     if not session_files:
         print(f"No session .jsonl files found under {root}")
@@ -116,7 +163,7 @@ def main() -> int:
     all_timeline_events = []
 
     written, skipped, failed, restored = 0, 0, 0, 0
-    live_keys: set[str] = set()
+    live_ids: set[str] = set()
 
     def accumulate(session, raw_path: str, md_path: str, html_path: str) -> None:
         """Feed one session into every aggregate document."""
@@ -188,15 +235,13 @@ def main() -> int:
             skipped += 1
 
         accumulate(session, raw_path, md_path, html_path)
-        live_keys.add(key)
+        live_ids.add(sf.session_id)
 
     # --- backfill: sessions we archived whose source .jsonl is now gone ---
     # Claude Code prunes ~/.claude/projects after `cleanupPeriodDays`. Without
     # this pass, the aggregates below would silently forget every session that
     # aged out, even though its export is still sitting in sessions/.
-    for key in sorted(manifest):
-        if key in live_keys:
-            continue
+    for key in backfill_keys(manifest, live_ids):
         project_dir, _, session_id = key.rpartition("/")
         session_out_dir = os.path.join(sessions_dir, project_dir, session_id)
         raw_path = os.path.join(session_out_dir, "raw.json")
