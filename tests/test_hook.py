@@ -145,6 +145,19 @@ class TestRun(unittest.TestCase):
             self.assertEqual(hook.run(self.home, stdin=io.StringIO("not json")), 0)
         self.assertIn("could not start the archive run: no python", self.log())
 
+    def test_temporary_uvx_and_pipx_environments_are_never_baked_in(self):
+        uvx = "/Users/me/.cache/uv/archive-v0/hkqnCT3h/bin/lastword"
+        pipx = "/Users/me/.local/pipx/.cache/0a1b2c/bin/lastword"
+        self.assertTrue(hook.is_temporary(uvx))
+        self.assertTrue(hook.is_temporary(pipx))
+        self.assertFalse(hook.is_temporary("/Users/me/.local/bin/lastword"))
+        with mock.patch.object(hook.sys, "argv", [uvx]), mock.patch.object(hook.os.path, "isfile", return_value=True):
+            with mock.patch.object(hook.shutil, "which", return_value=None), self.assertRaises(ArchiveError) as caught:
+                hook.lastword_executable()
+            self.assertIn("uvx", str(caught.exception))
+            with mock.patch.object(hook.shutil, "which", return_value="/Users/me/.local/bin/lastword"):
+                self.assertEqual(hook.lastword_executable(), "/Users/me/.local/bin/lastword")
+
     def test_cli_install_bakes_in_the_archive_home(self):
         settings = os.path.join(self.home, "settings.json")
         with mock.patch.object(hook, "lastword_executable", return_value=EXE), \

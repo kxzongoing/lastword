@@ -51,16 +51,33 @@ def lastword_executable() -> str:
     command is required.
     """
     argv0 = sys.argv[0] if sys.argv else ""
-    if os.path.splitext(os.path.basename(argv0))[0] == "lastword" and os.path.isfile(argv0):
+    if os.path.splitext(os.path.basename(argv0))[0] == "lastword" and os.path.isfile(argv0) and not is_temporary(argv0):
         return os.path.abspath(argv0)
     found = shutil.which("lastword")
-    if found:
+    if found and not is_temporary(found):
         return os.path.abspath(found)
+    how = "through `uvx` or `pipx run`, which delete their environment later" if is_temporary(argv0) else ""
     raise ArchiveError(
-        "can't find an installed `lastword` command for Claude Code to run. "
-        "Install it first (`uv tool install lastword` or `pipx install lastword`), "
+        "can't find an installed `lastword` command for Claude Code to run"
+        + (f" (this one is running {how})" if how else "")
+        + ". Install it first (`uv tool install lastword` or `pipx install lastword`), "
         "then run `lastword hook install` again."
     )
+
+
+def is_temporary(path: str) -> bool:
+    """True for a lastword run by `uvx` / `pipx run`: those environments live
+    in a cache that gets cleaned, so a hook pointing there would break."""
+    if not path:
+        return False
+    path = os.path.realpath(path)
+    caches = [os.environ.get("UV_CACHE_DIR"), os.path.join("~", ".cache", "uv"), os.path.join("~", "Library", "Caches", "uv")]
+    for cache in filter(None, caches):
+        cache = os.path.realpath(os.path.expanduser(cache))
+        if path.startswith(cache + os.sep):
+            return True
+    parts = path.split(os.sep)
+    return any(p.startswith("archive-v") for p in parts) or ("pipx" in parts and ".cache" in parts)
 
 
 def hook_command(executable: str, home: str) -> str:
