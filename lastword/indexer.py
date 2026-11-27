@@ -305,12 +305,12 @@ def build_browser_html(entries: list[dict]) -> str:
     script = _BROWSER_JS.replace("__PAYLOAD__", payload)
     sub = f"{len(ordered)} sessions · {total_turns:,} turns"
 
-    return f"""<!doctype html><html><head>{head("Claude Code Chat Archive", _BROWSER_CSS)}</head><body>
+    return f"""<!doctype html><html><head>{head("lastword", _BROWSER_CSS)}</head><body>
 <aside id="sidebar">
   <div class="brand">
     <div class="brand-mark">◆</div>
     <div class="brand-text">
-      <h1>Chat Archive</h1>
+      <h1>lastword</h1>
       <div class="sub">{sub}</div>
     </div>
     {THEME_TOGGLE_BUTTON}
@@ -510,7 +510,7 @@ def build_search_html(search_index: list[dict]) -> str:
     payload = json.dumps(search_index, ensure_ascii=False).replace("</", "<\\/")
     script = _SEARCH_JS.replace("__PAYLOAD__", payload)
 
-    return f"""<!doctype html><html><head>{head("Search · Claude Code Chat Archive", _SEARCH_CSS)}</head><body>
+    return f"""<!doctype html><html><head>{head("Search · lastword", _SEARCH_CSS)}</head><body>
 <div class="topbar"><div class="wrap">
   <h1>Search the archive</h1>
   <a class="back" href="../index.html">&larr; All sessions</a>

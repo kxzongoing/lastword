@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/banner.svg" alt="Claude Code Chat Archive" width="100%">
+<img src="docs/banner.svg" alt="lastword" width="100%">
 
 <br>
 
@@ -28,9 +28,9 @@ That research session where you finally cracked the architecture? The debugging 
 ## ✨ The fix
 
 ```bash
-git clone https://github.com/kxzongoing/claude-code-chat-archive.git
-cd claude-code-chat-archive
-python3 export_claude_chats.py
+git clone https://github.com/kxzongoing/lastword.git
+cd lastword
+python3 -m lastword
 ```
 
 Then open **`index.html`**. That's the whole setup — Python 3.9+, zero dependencies, zero network calls.
@@ -111,10 +111,10 @@ This tool can only archive what still exists when it runs. A year of retention b
 **macOS / Linux** — `crontab -e`:
 
 ```cron
-0 20 * * * cd /path/to/claude-code-chat-archive && /usr/bin/python3 export_claude_chats.py >/dev/null 2>&1
+0 20 * * * cd /path/to/lastword && /usr/bin/python3 -m lastword >/dev/null 2>&1
 ```
 
-**Windows** — Task Scheduler → daily → `python3 export_claude_chats.py`, "Start in" set to the checkout.
+**Windows** — Task Scheduler → daily → `python3 -m lastword`, "Start in" set to the checkout.
 
 ---
 
@@ -125,7 +125,7 @@ If you archived sessions before and they've vanished from your index, **they are
 Just run it again:
 
 ```bash
-python3 export_claude_chats.py
+python3 -m lastword
 ```
 
 The backfill pass replays every session in `manifest.json` from its archived `raw.json`:

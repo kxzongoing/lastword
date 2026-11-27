@@ -291,9 +291,8 @@ def main() -> int:
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
         result = subprocess.run(
-            [sys.executable, os.path.join(ROOT, "export_claude_chats.py"),
-             "--root", projects, "--output", output],
-            capture_output=True, text=True,
+            [sys.executable, "-m", "lastword", "--root", projects, "--output", output],
+            cwd=ROOT, capture_output=True, text=True,
         )
         sys.stdout.write(result.stdout)
         sys.stderr.write(result.stderr)

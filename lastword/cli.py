@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Archive Claude Code session transcripts into a browsable, searchable export.
 
 Scans a `~/.claude/projects` tree, reconstructs each session's conversation
@@ -36,39 +35,37 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from chat_exporter.extract import (
+from lastword.extract import (
     extract_architectural_decisions,
     extract_bash_commands,
     extract_file_modifications,
     extract_tool_invocations,
 )
-from chat_exporter.indexer import (
+from lastword.indexer import (
     build_browser_html,
     build_search_html,
     render_session_index_markdown,
     search_records,
     session_index_entry,
 )
-from chat_exporter.manifest import load_manifest, manifest_key, save_manifest
-from chat_exporter.parser import parse_archived_session, parse_session_file
-from chat_exporter.render_html import render_session_html
-from chat_exporter.render_markdown import render_session_markdown
-from chat_exporter.reports import (
+from lastword.manifest import load_manifest, manifest_key, save_manifest
+from lastword.parser import parse_archived_session, parse_session_file
+from lastword.render_html import render_session_html
+from lastword.render_markdown import render_session_markdown
+from lastword.reports import (
     render_architectural_decisions_markdown,
     render_bash_commands_markdown,
     render_file_modifications_markdown,
     render_tool_invocations_markdown,
 )
-from chat_exporter.scanner import scan_session_files
-from chat_exporter.timeline import render_timeline_markdown, session_timeline_events
-from chat_exporter.util import fmt_duration, now_iso
+from lastword.scanner import scan_session_files
+from lastword.timeline import render_timeline_markdown, session_timeline_events
+from lastword.util import fmt_duration, now_iso
 
 DEFAULT_ROOT = "~/.claude/projects"
 # Export into the checkout itself by default; .gitignore keeps the generated
 # archive (which contains your actual conversations) out of version control.
-DEFAULT_OUTPUT = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_OUTPUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def write_json(path: str, data) -> None:
@@ -84,7 +81,7 @@ def write_text(path: str, text: str) -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(prog="python3 -m lastword", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=DEFAULT_ROOT, help=f"Claude projects dir (default: {DEFAULT_ROOT})")
     ap.add_argument("--output", default=DEFAULT_OUTPUT, help="Export output dir (default: this checkout)")
     ap.add_argument("--project", default=None, help="Only process project dirs containing this substring")

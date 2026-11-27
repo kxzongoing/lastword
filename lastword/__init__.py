@@ -1,4 +1,4 @@
-"""Claude Code session archiver.
+"""lastword — a permanent archive for Claude Code session transcripts.
 
 Recursively scans a Claude Code `projects` directory (JSONL session
 transcripts), reconstructs each conversation in chronological order, and

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="Claude Code Chat Archive — your conversations, kept.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="lastword — your Claude Code conversations, kept.">
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="#14121f"/>
@@ -52,7 +52,7 @@
           font-size="19" font-weight="700" fill="#14121f" text-anchor="middle">◆</text>
 
     <text x="56" y="-6" font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif"
-          font-size="34" font-weight="700" fill="#f2f3f8" letter-spacing="-0.8">Claude Code Chat Archive</text>
+          font-size="34" font-weight="700" fill="#f2f3f8" letter-spacing="-0.8">lastword</text>
 
     <text x="0" y="46" font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif"
           font-size="19" font-weight="500" fill="#a8adc0">Claude Code deletes your transcripts after 30 days.</text>
@@ -62,7 +62,7 @@
     <rect x="0" y="100" width="300" height="2" rx="1" fill="url(#fade)"/>
 
     <g font-family="ui-monospace,SFMono-Regular,Menlo,monospace" font-size="13" fill="#6f7686">
-      <text x="0" y="134">python3 export_claude_chats.py</text>
+      <text x="0" y="134">python3 -m lastword</text>
       <text x="0" y="158" fill="#4fd1c5">→ open index.html</text>
     </g>
   </g>
