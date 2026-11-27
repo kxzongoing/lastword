@@ -80,7 +80,7 @@ from lastword.timeline import render_timeline_markdown, session_timeline_events
 from lastword.util import atomic_write_text, fmt_duration, now_iso, sha256_file
 
 DEFAULT_ROOT = "~/.claude/projects"
-COMMANDS = ("archive", "open", "where", "verify", "migrate", "move-project", "demo")
+COMMANDS = ("archive", "open", "where", "verify", "migrate", "move-project", "hook", "demo")
 # Commands that write the archive; they run with a private umask.
 _WRITING_COMMANDS = ("archive", "migrate", "move-project")
 
@@ -365,7 +365,7 @@ def cmd_archive(args) -> int:
     home = _home(args)
     check_home(home, root)
     prepare_home(home, log=say)
-    with archive_lock(home):
+    with archive_lock(home, wait=args.wait):
         stats = run_archive(root, home, project=args.project, force=args.force)
     stats["home"] = home
 
@@ -510,6 +510,21 @@ def cmd_move_project(args) -> int:
         )
 
 
+def cmd_hook(args) -> int:
+    from lastword import hook
+
+    settings = os.path.abspath(os.path.expanduser(args.settings)) if getattr(args, "settings", None) else hook.claude_settings_path()
+    if args.hook_command == "run":
+        return hook.run(_home(args, use_cwd=False))
+    if args.hook_command == "install":
+        home = _home(args)
+        command = hook.hook_command(hook.lastword_executable(), home)
+        return hook.install(settings, command, dry_run=args.dry_run)
+    if args.hook_command == "uninstall":
+        return hook.uninstall(settings, dry_run=args.dry_run)
+    return hook.status(settings, _home(args))
+
+
 def cmd_demo(args) -> int:
     from lastword.demo import build_demo
 
@@ -542,6 +557,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--project", metavar="SUBSTR", help="Only process project dirs containing this substring")
     p.add_argument("--force", action="store_true", help="Re-render every session's pages")
     p.add_argument("--json", action="store_true", help="Print the run's counts as JSON")
+    p.add_argument(
+        "--wait", type=float, default=60.0, metavar="SECONDS",
+        help="How long to wait for another run to finish with the archive (default: 60)",
+    )
     p.set_defaults(func=cmd_archive)
 
     p = sub.add_parser("open", parents=[home_opts], help="Open the session browser")
@@ -574,6 +593,24 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--dry-run", action="store_true", help="Show what would move without changing anything")
     p.add_argument("--force", action="store_true", help="Move even if a session there looks like it is still running")
     p.set_defaults(func=cmd_move_project)
+
+    settings_opt = argparse.ArgumentParser(add_help=False)
+    settings_opt.add_argument(
+        "--settings", metavar="FILE", help="Claude Code settings file (default: ~/.claude/settings.json, or under $CLAUDE_CONFIG_DIR)",
+    )
+    p = sub.add_parser(
+        "hook", help="Archive automatically when each Claude Code session ends",
+        description="Manage a Claude Code SessionEnd hook that archives every session as it ends, "
+        "in the background, so ending a session never waits on lastword.",
+    )
+    hook_sub = p.add_subparsers(dest="hook_command", metavar="<action>", required=True)
+    q = hook_sub.add_parser("install", parents=[home_opts, settings_opt], help="Add the hook to Claude Code's settings")
+    q.add_argument("--dry-run", action="store_true", help="Show the change without making it")
+    q = hook_sub.add_parser("uninstall", parents=[home_opts, settings_opt], help="Remove the hook")
+    q.add_argument("--dry-run", action="store_true", help="Show the change without making it")
+    hook_sub.add_parser("status", parents=[home_opts, settings_opt], help="Show whether the hook is installed, and its log")
+    hook_sub.add_parser("run", parents=[home_opts])  # what Claude Code calls; no help, so it stays unlisted
+    p.set_defaults(func=cmd_hook)
 
     p = sub.add_parser("demo", help="Build a demo archive from invented sessions (never touches yours)")
     p.add_argument("--output", metavar="DIR", default=None, help="Where to write it (default: a lastword-demo temp dir)")

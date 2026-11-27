@@ -106,7 +106,17 @@ Before anything else, widen Claude Code's retention window in `~/.claude/setting
 }
 ```
 
-This tool can only archive what still exists when it runs. A year of retention buys you margin; running it on a schedule closes the gap completely:
+This tool can only archive what still exists when it runs. A year of retention buys you margin; archiving automatically closes the gap completely.
+
+**Archive every session as it ends:**
+
+```bash
+lastword hook install      # adds a SessionEnd hook to ~/.claude/settings.json
+```
+
+When a session ends — you exit, `/clear`, or `/resume` another — Claude Code runs `lastword hook run`, which starts an archive run in the background and returns at once, so ending a session never waits on it. Your other settings are left exactly as they were (a backup is saved as `settings.json.lastword-backup`). `lastword hook status` shows the hook and its log (`hook.log` in the archive home); `lastword hook uninstall` removes it. Install lastword as a command first (`uv tool install` / `pipx install`): the hook runs it from whatever project you were in.
+
+**And as a backstop, a daily run.** The hook doesn't fire if a terminal is killed or Claude Code crashes, so schedule one too:
 
 **macOS / Linux** — `crontab -e` (cron has a minimal `PATH`, so give the full path from `which lastword`):
 
@@ -180,11 +190,13 @@ lastword [archive]           Archive new and changed sessions (the default)
     --project SUBSTR         Only process project dirs matching a substring
     --force                  Re-render every session's pages
     --quiet / --json         Print nothing but problems / print counts as JSON
+    --wait SECONDS           How long to wait for another run to finish (default: 60)
 lastword open                Open the session browser
 lastword where               Print the archive's location
 lastword verify              Check every archived transcript against its checksum
 lastword migrate --from DIR  Copy an existing archive to the archive home
 lastword move-project OLD NEW  Join a renamed project's sessions (see above)
+lastword hook install        Archive each session when it ends (also: uninstall, status)
 lastword demo [--open]       Build a demo archive from invented sessions
 ```
 
