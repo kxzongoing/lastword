@@ -60,7 +60,7 @@ def lastword_executable() -> str:
     raise ArchiveError(
         "can't find an installed `lastword` command for Claude Code to run"
         + (f" (this one is running {how})" if how else "")
-        + ". Install it first (`uv tool install lastword` or `pipx install lastword`), "
+        + ". Install it first (`uv tool install lastword-cc` or `pipx install lastword-cc`), "
         "then run `lastword hook install` again."
     )
 

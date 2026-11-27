@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "lastword"
+name = "lastword-cc"
 dynamic = ["version"]
 description = "A permanent, browsable archive of your Claude Code session transcripts, before they're deleted."
 readme = "README.md"

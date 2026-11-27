@@ -28,12 +28,12 @@ That research session where you finally cracked the architecture? The debugging 
 ## ✨ The fix
 
 ```bash
-uv tool install lastword     # or: pipx install lastword
+uv tool install lastword-cc  # or: pipx install lastword-cc
 lastword                     # archive everything Claude Code still has
 lastword open                # browse it
 ```
 
-That's the whole setup — Python 3.9+, zero dependencies, zero network calls. Want to try it without installing? `uvx lastword`.
+That's the whole setup — Python 3.9+, zero dependencies, zero network calls. The package is `lastword-cc` (cc for Claude Code); the command it installs is `lastword`. Want to try it without installing? `uvx --from lastword-cc lastword`. Upgrade later with `uv tool upgrade lastword-cc`.
 
 Every later run picks up what's new and leaves the rest alone. **Once a conversation is archived, it stays — even after Claude Code deletes the original.**
 
