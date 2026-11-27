@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/banner.svg" alt="lastword" width="100%">
+<img src="https://raw.githubusercontent.com/kxzongoing/lastword/main/docs/banner.svg" alt="lastword" width="100%">
 
 <br>
 
@@ -52,8 +52,8 @@ That builds eight fictional sessions in a temp folder, rendered by the **same co
 ## 🖥️ What you get
 
 <div align="center">
-<img src="docs/screenshot-browser.png" alt="Session browser" width="100%">
-<img src="docs/screenshot-search.png" alt="Full-text search" width="100%">
+<img src="https://raw.githubusercontent.com/kxzongoing/lastword/main/docs/screenshot-browser.png" alt="Session browser" width="100%">
+<img src="https://raw.githubusercontent.com/kxzongoing/lastword/main/docs/screenshot-search.png" alt="Full-text search" width="100%">
 </div>
 
 ### 📚 A browser for everything
