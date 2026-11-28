@@ -6,6 +6,16 @@ All notable changes to lastword are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Fixed
+
+- Sessions you renamed in Claude Code now show the name you gave them. Before, lastword only read the title Claude Code generates, and showed the session ID when there was none.
+
+### Changed
+
+- A session Claude Code never named is titled by the first prompt you typed in it. Built-in commands such as `/model` or `/clear` are skipped, and a skill or custom command reads as `review: fix auth bug`. The session ID is shown only when there is nothing typed at all.
+- Subagent transcripts are titled `Subagent: ` followed by the task they were given, instead of their ID.
+- Every archived page is re-rendered on the next run so it shows the new title.
+
 ## [0.1.3] - 2026-11-28
 
 Windows users should upgrade: `uv tool upgrade lastword-cc` or `pipx upgrade lastword-cc`.

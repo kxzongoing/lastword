@@ -141,7 +141,11 @@ def _build_session(session: Session, records: list[dict]) -> Session:
     turns: list[Turn] = []
     for rec in records:
         rtype = rec.get("type")
-        if rtype == "ai-title" and rec.get("aiTitle"):
+        if rtype == "custom-title" and rec.get("customTitle"):
+            session.custom_titles.append(rec["customTitle"])
+        elif rtype == "agent-name" and rec.get("agentName"):
+            session.agent_names.append(rec["agentName"])
+        elif rtype == "ai-title" and rec.get("aiTitle"):
             session.ai_titles.append(rec["aiTitle"])
         elif rtype == "last-prompt":
             session.last_prompt = rec.get("lastPrompt")

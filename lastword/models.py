@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
@@ -86,6 +87,8 @@ class Session:
     file_path: str
     project_cwd: Optional[str] = None
     git_branch: Optional[str] = None
+    custom_titles: list[str] = field(default_factory=list)
+    agent_names: list[str] = field(default_factory=list)
     ai_titles: list[str] = field(default_factory=list)
     last_prompt: Optional[str] = None
     turns: list[Turn] = field(default_factory=list)
@@ -118,9 +121,21 @@ class Session:
 
     @property
     def title(self) -> str:
-        if self.ai_titles:
-            return self.ai_titles[-1]
-        return self.session_id
+        """The name a reader knows the session by.
+
+        A name the user gave it (`/rename`) wins over everything: Claude Code
+        keeps re-emitting its own `ai-title` after a rename, so the latest
+        record of any kind is not the right answer. Sessions Claude Code
+        never named fall back to the first thing the user typed.
+        """
+        title = next((t[-1] for t in (self.custom_titles, self.agent_names, self.ai_titles) if t), "")
+        title = title or first_prompt_title(self.turns) or self.session_id
+        return f"Subagent: {title}" if self.is_subagent else title
+
+    @property
+    def is_subagent(self) -> bool:
+        """A subagent's own transcript: every turn sits on a sidechain."""
+        return bool(self.turns) and all(t.is_sidechain for t in self.turns)
 
     @property
     def start_ts(self) -> Optional[str]:
@@ -129,3 +144,63 @@ class Session:
     @property
     def end_ts(self) -> Optional[str]:
         return self.turns[-1].timestamp if self.turns else None
+
+
+# Wrappers Claude Code puts around typed input. Their contents are context
+# (an opened file, a reminder, command output), not what the user typed.
+_CONTEXT_TAG_RE = re.compile(
+    r"<(ide_[a-z_]+|system-reminder|command-message|local-command-[a-z]+)\b[^>]*>.*?</\1>",
+    re.DOTALL,
+)
+_TAG_RE = re.compile(r"</?[A-Za-z][\w-]*\b[^>]*>")
+_COMMAND_NAME_RE = re.compile(r"<command-name>(.*?)</command-name>", re.DOTALL)
+_COMMAND_ARGS_RE = re.compile(r"<command-args>(.*?)</command-args>", re.DOTALL)
+
+# Built-in commands that steer the session rather than say what it is about;
+# their arguments (`/model opus`) are settings, not intent. Skill and custom
+# commands are left out on purpose: `/review fix auth bug` names its session.
+BUILTIN_COMMANDS = frozenset(
+    "add-dir agents bug clear compact config context cost doctor exit export fast "
+    "help hooks ide init login logout mcp memory model permissions plugin privacy-settings "
+    "release-notes rename resume rewind status statusline terminal-setup theme upgrade "
+    "usage vim".split()
+)
+PROMPT_TITLE_LIMIT = 80
+
+
+def _clean(text: str) -> str:
+    return " ".join(_TAG_RE.sub(" ", _CONTEXT_TAG_RE.sub(" ", text)).split())
+
+
+def _shorten(text: str) -> str:
+    if len(text) <= PROMPT_TITLE_LIMIT:
+        return text
+    cut = text[:PROMPT_TITLE_LIMIT].rsplit(" ", 1)[0] or text[:PROMPT_TITLE_LIMIT]
+    return cut.rstrip(" ,.;:-") + "…"
+
+
+def first_prompt_title(turns: list[Turn]) -> str:
+    """A title from the first prompt the user typed, cut at a word boundary.
+
+    A skill or custom command with arguments reads as `review: fix auth bug`.
+    A built-in command (`/model opus`, `/init`), or any command without
+    arguments, only names the session when nothing typed follows it.
+    """
+    fallback = ""
+    for turn in turns:
+        if turn_kind(turn) != "user":
+            continue
+        raw = " ".join(b.get("text") or "" for b in turn.blocks if b.get("kind") == "text")
+        name = _COMMAND_NAME_RE.search(raw)
+        if name:
+            command = _clean(name.group(1))
+            args = _COMMAND_ARGS_RE.search(raw)
+            args = _clean(args.group(1)) if args else ""
+            if args and command.lstrip("/") not in BUILTIN_COMMANDS:
+                return _shorten(f"{command.lstrip('/')}: {args}")
+            fallback = fallback or command
+            continue
+        text = _clean(raw)
+        if text:
+            return _shorten(text)
+    return fallback

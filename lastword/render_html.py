@@ -12,7 +12,7 @@ from .util import fmt_duration, html_escape, truncate
 # theme alters their output: each archived session records the version it was
 # rendered with, and older pages are re-rendered on the next run, including
 # sessions whose transcripts have long since been pruned.
-RENDER_VERSION = 1
+RENDER_VERSION = 2
 
 TEXT_LIMIT = 8000
 THINKING_LIMIT = 3000
