@@ -9,6 +9,6 @@ exclude index.html manifest.json manifest.json.tmp manifest.v*.bak.json
 exclude project_aliases.json project_aliases.json.tmp .lastword.lock
 exclude replicate_prompt.md
 
-include LICENSE README.md
+include LICENSE README.md CHANGELOG.md
 recursive-include tests *.py
 recursive-include tools *.py

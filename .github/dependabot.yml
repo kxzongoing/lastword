@@ -1,0 +1,14 @@
+# lastword has no Python dependencies, so the only thing to keep current is
+# the SHA-pinned GitHub Actions in .github/workflows. Updates arrive as one
+# grouped pull request a month, with the pin and its version comment bumped.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "Bump"

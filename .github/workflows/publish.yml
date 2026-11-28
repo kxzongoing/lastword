@@ -1,11 +1,13 @@
-# Publishes lastword-cc to PyPI when a version tag (e.g. v0.1.2) is pushed.
+# Publishes lastword-cc to PyPI when a version tag (e.g. v0.1.2) is pushed,
+# then creates the matching GitHub release with the built files attached.
 #
 # Uses PyPI Trusted Publishing: PyPI trusts this exact workflow file, in the
 # `pypi` environment of kxzongoing/lastword, so no API token is stored anywhere.
 # Renaming this file or the environment breaks publishing until the trusted
 # publisher on PyPI is updated to match.
 #
-# Release: bump __version__ in lastword/__init__.py, commit, then
+# Release: bump __version__ in lastword/__init__.py, add a `## [<version>]`
+# section to CHANGELOG.md, commit, then
 #   git tag v<version> && git push origin main v<version>
 
 name: Publish to PyPI
@@ -37,6 +39,22 @@ jobs:
             exit 1
           fi
 
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          python - <<'EOF'
+          import os, re, sys
+          version = os.environ["GITHUB_REF_NAME"][1:]
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          m = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|^\[[^\]]+\]: |\Z)", text, re.M | re.S)
+          notes = m.group(1).strip() if m else ""
+          if not notes:
+              print(f"::error::CHANGELOG.md has no '## [{version}]' section with notes")
+              sys.exit(1)
+          os.makedirs("notes", exist_ok=True)
+          open("notes/release-notes.md", "w", encoding="utf-8").write(notes + "\n")
+          print(notes)
+          EOF
+
       - name: Run tests
         run: python -m unittest discover -s tests -t .
 
@@ -49,6 +67,12 @@ jobs:
         with:
           name: dist
           path: dist/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: notes/release-notes.md
           if-no-files-found: error
 
   publish:
@@ -66,3 +90,33 @@ jobs:
           path: dist/
 
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  github-release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the release and attach files
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-notes
+          path: notes/
+
+      # Updates the release instead if one was already made by hand for this tag.
+      - name: Create or update the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release edit "$tag" --title "lastword ${tag#v}" --notes-file notes/release-notes.md --draft=false
+            gh release upload "$tag" dist/* --clobber
+          else
+            gh release create "$tag" dist/* --verify-tag --title "lastword ${tag#v}" --notes-file notes/release-notes.md
+          fi
