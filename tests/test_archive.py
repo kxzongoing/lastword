@@ -11,15 +11,18 @@ import io
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
-from lastword import cli, home, manifest, store
+from lastword import cli, home, manifest, projects, store
 from lastword.util import sha256_file
 
-PROJECT = "-work-proj"
-CWD = "/work/proj"
+# Native absolute paths, as Claude Code records them: /work/proj, or D:\work\proj on Windows.
+CWD = os.path.abspath("/work/proj")
+PROJECT = projects.encode_project_dir(CWD)
 
 
 def record(sid: str, i: int, text: str, role: str = "user") -> dict:
@@ -46,7 +49,9 @@ class ArchiveTestCase(unittest.TestCase):
         self.home = os.path.join(self.tmp, "archive")
         os.makedirs(os.path.join(self.root, PROJECT))
         # Keep resolution away from the real ~ and the real current directory.
-        patcher = mock.patch.dict(os.environ, {"HOME": os.path.join(self.tmp, "userhome")})
+        # Windows finds ~ through USERPROFILE, macOS and Linux through HOME.
+        userhome = os.path.join(self.tmp, "userhome")
+        patcher = mock.patch.dict(os.environ, {"HOME": userhome, "USERPROFILE": userhome})
         patcher.start()
         self.addCleanup(patcher.stop)
         os.environ.pop(home.HOME_ENV, None)
@@ -325,11 +330,12 @@ class TestCommands(ArchiveTestCase):
         self.assertEqual(caught.exception.code, 2)
 
     def test_home_resolution_order(self):
-        default = os.path.join(os.environ["HOME"], ".lastword")
+        default = os.path.join(self.tmp, "userhome", ".lastword")
         self.assertEqual(home.resolve_home(None), (default, "default"))
         with mock.patch.dict(os.environ, {home.HOME_ENV: self.home}):
             self.assertEqual(home.resolve_home(None), (self.home, home.HOME_ENV))
-            self.assertEqual(home.resolve_home("/elsewhere"), ("/elsewhere", "--home"))
+            elsewhere = os.path.abspath("/elsewhere")
+            self.assertEqual(home.resolve_home(elsewhere), (elsewhere, "--home"))
 
     def test_foreign_manifest_in_cwd_is_ignored(self):
         with open(os.path.join(self.tmp, "manifest.json"), "w", encoding="utf-8") as f:
@@ -361,17 +367,42 @@ class TestCommands(ArchiveTestCase):
         self.assertIn("refusing to merge", err)
 
     def test_move_project_carries_the_archive(self):
+        renamed = os.path.abspath("/work/renamed")
         self.write("s1", [record("s1", 0, "hello")])
         self.archive()
         code, _, err = self.run_cli(
-            "move-project", "--home", self.home, "--root", self.root, "--archive-only", CWD, "/work/renamed",
+            "move-project", "--home", self.home, "--root", self.root, "--archive-only", CWD, renamed,
         )
         self.assertEqual(code, 0, err)
         os.remove(self.source("s1"))  # only the archive knows it now
         stats = self.archive()
         self.assertEqual((stats["exit"], stats["restored"]), (0, 1))
         with open(os.path.join(self.home, "index", "session_index.json"), encoding="utf-8") as f:
-            self.assertEqual(json.load(f)[0]["project_cwd"], "/work/renamed")
+            self.assertEqual(json.load(f)[0]["project_cwd"], renamed)
+
+
+class TestProjects(unittest.TestCase):
+    def test_aliases_follow_paths_under_the_project_with_either_separator(self):
+        aliases = {"/work/old": "/work/new", "C:\\work\\old": "C:\\work\\new"}
+        self.assertEqual(projects.resolve_path("/work/old", aliases), "/work/new")
+        self.assertEqual(projects.resolve_path("/work/old/src", aliases), "/work/new/src")
+        self.assertEqual(projects.resolve_path("C:\\work\\old\\src", aliases), "C:\\work\\new\\src")
+        self.assertEqual(projects.resolve_path("/work/older", aliases), "/work/older")
+
+    def test_checking_a_running_process_leaves_it_running(self):
+        # On Windows os.kill(pid, 0) terminates the process; the check must not.
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        self.assertTrue(projects._pid_alive(child.pid))
+        self.assertTrue(projects._pid_alive(child.pid))
+        self.assertIsNone(child.poll(), "checking the process ended it")
+
+    def test_an_exited_process_is_not_running(self):
+        child = subprocess.Popen([sys.executable, "-c", "pass"])
+        child.wait()
+        self.assertFalse(projects._pid_alive(child.pid))
+        self.assertTrue(projects._pid_alive(os.getpid()))
 
 
 if __name__ == "__main__":

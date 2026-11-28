@@ -60,7 +60,8 @@ def resolve_path(path: str | None, aliases: dict[str, str]) -> str | None:
         return path
     for _ in range(len(aliases) + 1):
         for old, new in aliases.items():
-            if path == old or path.startswith(old + "/"):
+            # Paths under the project: `/` on macOS and Linux, `\` on Windows.
+            if path == old or (path.startswith(old) and path[len(old)] in "/\\"):
                 path = new + path[len(old):]
                 break
         else:
@@ -135,6 +136,8 @@ def _plan_source_moves(src_dir: str, dst_dir: str):
 
 
 def _pid_alive(pid: int) -> bool:
+    if os.name == "nt":
+        return _pid_alive_windows(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -144,6 +147,38 @@ def _pid_alive(pid: int) -> bool:
     except (OSError, ValueError):
         return False
     return True
+
+
+def _pid_alive_windows(pid: int) -> bool:
+    """Windows has no signal 0: os.kill(pid, 0) there terminates the process.
+    Open it with query-only rights and read its exit code instead."""
+    import ctypes
+    from ctypes import wintypes
+
+    PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+    STILL_ACTIVE = 259
+    ERROR_ACCESS_DENIED = 5
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+    kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel32.CloseHandle.restype = wintypes.BOOL
+
+    if pid <= 0:
+        return False
+    handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not handle:
+        return ctypes.get_last_error() == ERROR_ACCESS_DENIED  # exists, owned by someone else
+    try:
+        code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return True  # it exists; assume running rather than move its files
+        return code.value == STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
 
 
 def _running_sessions(root: str) -> set[str]:

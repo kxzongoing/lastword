@@ -18,7 +18,7 @@ from lastword import cli, hook
 from lastword.manifest import ArchiveError
 
 EXE = "/opt/tools/bin/lastword"
-HOME = "/Users/me/.lastword"
+HOME = os.path.abspath("/Users/me/.lastword")  # /Users/me/... or D:\Users\me\... on Windows
 
 
 class TestSettingsEditing(unittest.TestCase):
@@ -156,7 +156,7 @@ class TestRun(unittest.TestCase):
                 hook.lastword_executable()
             self.assertIn("uvx", str(caught.exception))
             with mock.patch.object(hook.shutil, "which", return_value="/Users/me/.local/bin/lastword"):
-                self.assertEqual(hook.lastword_executable(), "/Users/me/.local/bin/lastword")
+                self.assertEqual(hook.lastword_executable(), os.path.abspath("/Users/me/.local/bin/lastword"))
 
     def test_cli_install_bakes_in_the_archive_home(self):
         settings = os.path.join(self.home, "settings.json")
