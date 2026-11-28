@@ -205,6 +205,7 @@ def run_archive(root: str, output: str, *, project: str | None = None, force: bo
                 "title": session.title,
                 "project": session.project_cwd or session.project_dir,
                 "started": session.start_ts,
+                "last_active": session.end_ts,
                 "duration": fmt_duration(session.start_ts, session.end_ts),
                 "turns": n_user + n_assistant,
                 "tool_calls": len(session.tool_calls),

@@ -174,6 +174,15 @@ class TestArchiveRuns(ArchiveTestCase):
         with open(os.path.join(self.session_dir("s1"), "conversation.md"), encoding="utf-8") as f:
             self.assertEqual(f.readline().strip(), "# Renamed")
 
+    def test_browser_lists_the_most_recently_active_session_first(self):
+        old = [record("old", 0, "started first"), {**record("old", 1, "still going"), "timestamp": "2026-01-09T00:00:00.000Z"}]
+        self.write("old", old)
+        self.write("new", [{**record("new", 0, "started later"), "timestamp": "2026-01-05T00:00:00.000Z"}])
+        self.archive()
+        with open(os.path.join(self.home, "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertLess(page.index('"session_id": "old"'), page.index('"session_id": "new"'))
+
     def test_lost_archive_copy_fails_the_run(self):
         self.write("s1", [record("s1", 0, "hello")])
         self.archive()

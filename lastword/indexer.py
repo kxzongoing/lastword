@@ -210,6 +210,11 @@ function shortDate(iso) {
          d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 }
 
+// Where a session sits in the list: when it was last worked in.
+function activeAt(s) {
+  return s.last_active || s.started;
+}
+
 function basename(p) {
   var parts = String(p || '').split('/').filter(Boolean);
   return parts.length ? parts[parts.length - 1] : p;
@@ -226,7 +231,8 @@ function select(i) {
   if (el) el.scrollIntoView({ block: 'nearest' });
   frame.src = s.html_path;
   barTitle.textContent = s.title;
-  barMeta.textContent = basename(s.project) + ' · ' + shortDate(s.started) + ' · ' +
+  barMeta.textContent = basename(s.project) + ' · started ' + shortDate(s.started) +
+                        ' · last active ' + shortDate(activeAt(s)) + ' · ' +
                         s.duration + ' · ' + s.turns + ' turns · ' + s.tool_calls + ' tools';
   barOpen.href = s.html_path;
   document.body.classList.remove('nav-open');
@@ -257,11 +263,11 @@ function render(term) {
   var html = '';
   var lastDay = null;
   visible.forEach(function (s, i) {
-    var day = dayLabel(s.started);
+    var day = dayLabel(activeAt(s));
     if (day !== lastDay) { html += '<div class="daygroup">' + esc(day) + '</div>'; lastDay = day; }
     html += '<li data-idx="' + i + '">' +
       '<div class="title">' + esc(s.title) + '</div>' +
-      '<div class="meta"><span>' + esc(shortDate(s.started)) + '</span>' +
+      '<div class="meta"><span>' + esc(shortDate(activeAt(s))) + '</span>' +
       '<span>' + esc(s.duration) + '</span>' +
       '<span>' + s.turns + ' turns</span></div>' +
       '<div class="meta"><span class="proj">' + esc(s.project) + '</span></div></li>';
@@ -292,13 +298,17 @@ render('');
 
 
 def build_browser_html(entries: list[dict]) -> str:
-    """Two-pane browser: a date-grouped sidebar of sessions (newest first),
-    with the selected session's conversation.html in an <iframe>.
+    """Two-pane browser: a date-grouped sidebar of sessions (most recently
+    active first), with the selected session's conversation.html in an <iframe>.
 
-    `entries` items need: session_id, title, project, started, duration,
-    tool_calls, turns, html_path (root-relative, e.g. "sessions/.../conversation.html").
+    Sessions are placed by when they were last active, not when they started:
+    a thread you are still working in belongs under Today.
+
+    `entries` items need: session_id, title, project, started, last_active,
+    duration, tool_calls, turns, html_path (root-relative, e.g.
+    "sessions/.../conversation.html").
     """
-    ordered = sorted(entries, key=lambda e: e["started"] or "", reverse=True)
+    ordered = sorted(entries, key=lambda e: e.get("last_active") or e["started"] or "", reverse=True)
     payload = json.dumps(ordered, ensure_ascii=False).replace("</", "<\\/")
     total_turns = sum(e.get("turns") or 0 for e in ordered)
 

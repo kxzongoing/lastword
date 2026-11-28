@@ -15,6 +15,7 @@ All notable changes to lastword are recorded here. The format follows [Keep a Ch
 - A session Claude Code never named is titled by the first prompt you typed in it. Built-in commands such as `/model` or `/clear` are skipped, and a skill or custom command reads as `review: fix auth bug`. The session ID is shown only when there is nothing typed at all.
 - Subagent transcripts are titled `Subagent: ` followed by the task they were given, instead of their ID.
 - Every archived page is re-rendered on the next run so it shows the new title.
+- `lastword open` lists sessions by when you last worked in them, not when they started, so a long-running session you are still using shows under Today. The header shows both dates.
 
 ## [0.1.3] - 2026-11-28
 
