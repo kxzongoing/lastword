@@ -10,6 +10,7 @@
 <br>
 
 [![PyPI](https://img.shields.io/pypi/v/lastword-cc?label=pypi%20%C2%B7%20lastword-cc&logo=pypi&logoColor=white)](https://pypi.org/project/lastword-cc/)
+[![Tests](https://github.com/kxzongoing/lastword/actions/workflows/tests.yml/badge.svg)](https://github.com/kxzongoing/lastword/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.9%2B-3776AB?logo=python&logoColor=white)
 ![Dependencies](https://img.shields.io/badge/dependencies-none-2ea44f)
 ![Offline](https://img.shields.io/badge/network_calls-zero-0f766e)
@@ -235,7 +236,7 @@ To back up the archive itself, use a **private** repo or ordinary file backup �
 
 ## 🤝 Contributing
 
-Issues and PRs welcome. Run the tests with `python3 -m unittest` — they build invented transcripts and never touch your own. For screenshots or UI checks, `python3 tools/make_demo.py` rebuilds `docs/demo/`. Please never paste real transcript content into a bug report — a redacted snippet or the structure alone is plenty.
+Issues and PRs welcome — see [CONTRIBUTING.md](https://github.com/kxzongoing/lastword/blob/main/CONTRIBUTING.md). Run the tests with `python3 -m unittest` — they build invented transcripts and never touch your own. For screenshots or UI checks, `python3 tools/make_demo.py` rebuilds `docs/demo/`. Please never paste real transcript content into a bug report — a redacted snippet or the structure alone is plenty. Found a security problem? Report it privately as described in [SECURITY.md](https://github.com/kxzongoing/lastword/blob/main/SECURITY.md). Release history is in the [changelog](https://github.com/kxzongoing/lastword/blob/main/CHANGELOG.md).
 
 ## 📄 License
 

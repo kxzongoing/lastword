@@ -1,0 +1,101 @@
+name: Bug report
+description: Something in lastword doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. **This issue is public: don't paste real transcript content**, file paths you'd rather keep private, or anything from your archive. A redacted snippet or the structure alone is plenty, and `lastword demo` can build an invented archive to reproduce UI problems.
+
+        Found a security problem? Don't file it here — follow [SECURITY.md](https://github.com/kxzongoing/lastword/blob/main/SECURITY.md) to report it privately.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you ran, and what you saw.
+      placeholder: |
+        I ran `lastword` and it printed ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The smaller the better. Leave out anything private.
+      placeholder: |
+        1. lastword hook install
+        2. End a Claude Code session with /clear
+        3. lastword hook status shows ...
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Error output
+      description: Any traceback or error message, with private paths redacted. For hook problems, include the relevant lines of `hook.log` (`lastword hook status` shows where it is).
+      render: text
+
+  - type: input
+    id: lastword-version
+    attributes:
+      label: lastword version
+      description: Output of `lastword --version`.
+      placeholder: lastword 0.1.2
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: python-version
+    attributes:
+      label: Python version
+      description: Output of `python3 --version`, or the Python your uv/pipx tool uses.
+      placeholder: Python 3.12.7
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How you installed lastword
+      options:
+        - uv tool install
+        - pipx install
+        - pip install
+        - uvx (not installed)
+        - From a git checkout
+    validations:
+      required: true
+
+  - type: input
+    id: claude-code-version
+    attributes:
+      label: Claude Code version
+      description: Output of `claude --version`, if relevant.
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy
+      options:
+        - label: I've checked that this report contains no real transcript content, secrets or private paths.
+          required: true
