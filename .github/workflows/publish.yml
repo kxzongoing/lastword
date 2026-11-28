@@ -1,0 +1,68 @@
+# Publishes lastword-cc to PyPI when a version tag (e.g. v0.1.2) is pushed.
+#
+# Uses PyPI Trusted Publishing: PyPI trusts this exact workflow file, in the
+# `pypi` environment of kxzongoing/lastword, so no API token is stored anywhere.
+# Renaming this file or the environment breaks publishing until the trusted
+# publisher on PyPI is updated to match.
+#
+# Release: bump __version__ in lastword/__init__.py, commit, then
+#   git tag v<version> && git push origin main v<version>
+
+name: Publish to PyPI
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.x"
+
+      - name: Check tag matches package version
+        run: |
+          version=$(python -c "import lastword; print(lastword.__version__)")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match lastword.__version__ ($version)"
+            exit 1
+          fi
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -t .
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade build
+          python -m build
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/lastword-cc/
+    permissions:
+      id-token: write # lets PyPI verify this workflow (Trusted Publishing)
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
