@@ -6,6 +6,19 @@ All notable changes to lastword are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-11-28
+
+Windows users should upgrade: `uv tool upgrade lastword-cc` or `pipx upgrade lastword-cc`.
+
+### Fixed
+
+- On Windows, `lastword move-project` closed every running Claude Code session while checking whether any were still running. It now only checks them.
+- On Windows, after `move-project`, paths in subfolders of the renamed project now show the new name, as they already did on macOS and Linux.
+
+### Changed
+
+- The test suite now runs on Windows, macOS and Linux with Python 3.9 to 3.14 on every change.
+
 ## [0.1.2] - 2026-11-28
 
 No changes to the program.
@@ -33,6 +46,7 @@ First release on PyPI. Install with `uv tool install lastword-cc` or `pipx insta
 - The project was renamed from its original working name to lastword, and the PyPI distribution is `lastword-cc` because PyPI refuses the bare name. The command, the import package and the archive are all named `lastword`.
 - Archives written before 0.1 are upgraded in place on the first run, with the old manifest kept as `manifest.v0.bak.json`; `lastword migrate` copies one from a git checkout to the archive home.
 
-[Unreleased]: https://github.com/kxzongoing/lastword/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/kxzongoing/lastword/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/kxzongoing/lastword/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/kxzongoing/lastword/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/kxzongoing/lastword/releases/tag/v0.1.1

@@ -7,4 +7,4 @@ Markdown, HTML, session/search indexes, tool/file/bash extracts, an
 architectural-decisions digest, and a project timeline.
 """
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
