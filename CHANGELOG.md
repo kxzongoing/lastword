@@ -6,6 +6,8 @@ All notable changes to lastword are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-11-29
+
 ### Fixed
 
 - Sessions you renamed in Claude Code now show the name you gave them. Before, lastword only read the title Claude Code generates, and showed the session ID when there was none.
@@ -57,7 +59,8 @@ First release on PyPI. Install with `uv tool install lastword-cc` or `pipx insta
 - The project was renamed from its original working name to lastword, and the PyPI distribution is `lastword-cc` because PyPI refuses the bare name. The command, the import package and the archive are all named `lastword`.
 - Archives written before 0.1 are upgraded in place on the first run, with the old manifest kept as `manifest.v0.bak.json`; `lastword migrate` copies one from a git checkout to the archive home.
 
-[Unreleased]: https://github.com/kxzongoing/lastword/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/kxzongoing/lastword/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/kxzongoing/lastword/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/kxzongoing/lastword/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/kxzongoing/lastword/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/kxzongoing/lastword/releases/tag/v0.1.1
